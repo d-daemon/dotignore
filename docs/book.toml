@@ -1,6 +1,6 @@
 [book]
 title = "dotignore"
-description = "Build .gitignore files from github/gitignore templates"
+description = "Create and manage .gitignore and other ignore files from ready-made templates"
 authors = ["Armani Tran Ung"]
 language = "en"
 

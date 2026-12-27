@@ -32,7 +32,7 @@ cd "$root"
 ign=$(cargo build --locked --message-format=json-render-diagnostics |
     sed -n 's/.*"executable":"\([^"]*\/ign\)".*/\1/p')
 # Count with ign itself. Empty cache and config directories keep it to the new archive.
-XDG_CACHE_HOME="$work/cache" XDG_CONFIG_HOME="$work/config" "$ign" list --offline >"$work/list"
+XDG_CACHE_HOME="$work/cache" XDG_CONFIG_HOME="$work/config" "$ign" list --all --offline >"$work/list"
 count=$(wc -l <"$work/list")
 echo "$((count))" >"$root/vendor/templates.count"
 trap 'rm -rf "$work"' EXIT

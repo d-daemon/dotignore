@@ -1,12 +1,14 @@
 # Introduction
 
-`ign` builds `.gitignore` files from the [github/gitignore](https://github.com/github/gitignore) templates.
+`ign` creates and manages `.gitignore` and other ignore files from ready-made templates. The `.gitignore` templates come
+from [github/gitignore](https://github.com/github/gitignore).
 
 ```sh
-ign python macos
+ign add python macos
 ```
 
-That writes both templates to `./.gitignore`, creating the file if needed.
+That writes both templates to `./.gitignore`, creating the file if needed. Other commands
+remove, list and compare templates; see [Commands](commands.md).
 
 - **Works offline.** The templates are built into the binary.
 - **Keeps your lines.** Each template goes in a marked section, and only those sections are rewritten.

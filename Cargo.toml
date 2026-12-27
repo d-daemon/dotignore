@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 
-description = "Build .*ignore files from github/gitignore templates"
+description = "Create and manage .gitignore and other ignore files from ready-made templates"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/d-daemon/dotignore"
 documentation = "https://d-daemon.github.io/dotignore/"
@@ -18,16 +18,27 @@ name = "ign"
 path = "src/main.rs"
 
 [dependencies]
+anstream = "1.0.1"
+anstyle = "1.0.15"
 clap = { version = "4.6.10", features = ["derive", "string"] }
 clap_complete = "4.6.12"
 clap_mangen = "0.3.4"
 flate2 = "1.1.11"
+semver = "1.0.28"
 serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
 similar = "3.3.0"
 tar = "0.4.47"
+terminal_size = "0.4.4"
 toml = "1.2.3"
 toml_edit = "0.25"
 ureq = { version = "3.6.1", features = ["platform-verifier"] }
+
+[target.'cfg(windows)'.dependencies]
+self-replace = "1.5.1"
+# Later versions need a newer Rust than rust-version.
+zip = { version = "=9.7.3", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

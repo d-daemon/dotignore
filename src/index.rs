@@ -1,58 +1,37 @@
 //! Parses a github/gitignore tarball in memory and resolves template names.
 //! Nothing is ever extracted to disk, so archive paths cannot escape anywhere.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read};
 
 const MAX_UNPACKED: u64 = 32 * 1024 * 1024;
 const SUFFIX: &str = ".gitignore";
 
+/// Where a template is kept upstream. Templates listed first win when several
+/// share a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Scope {
-    Root,
+enum Origin {
+    Main,
     Global,
     Community,
 }
 
-impl Scope {
-    pub fn parse(s: &str) -> Option<Self> {
-        match s.to_ascii_lowercase().as_str() {
-            "root" => Some(Self::Root),
-            "global" => Some(Self::Global),
-            "community" => Some(Self::Community),
-            _ => None,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Root => "root",
-            Self::Global => "global",
-            Self::Community => "community",
-        }
-    }
-}
-
 #[derive(Debug)]
 pub struct Template {
-    pub scope: Scope,
-    /// Path without scope directory or suffix, e.g. `Python/JupyterNotebooks`.
-    pub key: String,
+    /// Unique name, e.g. `Python` or `Python/JupyterNotebooks`.
+    pub name: String,
     pub content: String,
+    origin: Origin,
 }
 
 impl Template {
-    pub fn id(&self) -> String {
-        format!("{}:{}", self.scope.name(), self.key)
-    }
-
     fn base(&self) -> &str {
-        self.key.rsplit('/').next().unwrap_or(&self.key)
+        self.name.rsplit('/').next().unwrap_or(&self.name)
     }
 }
 
 pub struct Store {
-    /// Sorted by scope, then key.
+    /// Sorted by name, ignoring case.
     pub templates: Vec<Template>,
     pub commit: String,
     pub committed_at: u64,
@@ -60,7 +39,7 @@ pub struct Store {
 
 pub struct Match<'a> {
     pub template: &'a Template,
-    /// Other templates sharing the name, when the query named no scope.
+    /// Other templates that the query could mean.
     pub others: Vec<&'a Template>,
 }
 
@@ -87,17 +66,18 @@ fn join(from: &str, target: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-fn classify(path: &str) -> Option<(Scope, &str)> {
+/// The origin and name of the template at `path`.
+fn classify(path: &str) -> Option<(Origin, &str)> {
     let stem = path.strip_suffix(SUFFIX)?;
     if stem.is_empty() {
         return None;
     }
     if let Some(rest) = stem.strip_prefix("community/") {
-        Some((Scope::Community, rest))
+        Some((Origin::Community, rest))
     } else if let Some(rest) = stem.strip_prefix("Global/") {
-        (!rest.contains('/')).then_some((Scope::Global, rest))
+        (!rest.contains('/')).then_some((Origin::Global, rest))
     } else {
-        (!stem.contains('/')).then_some((Scope::Root, stem))
+        (!stem.contains('/')).then_some((Origin::Main, stem))
     }
 }
 
@@ -156,21 +136,36 @@ impl Store {
             }
         }
 
-        let mut templates: Vec<Template> = files
-            .into_iter()
+        let mut found: Vec<_> = files
+            .iter()
             .filter_map(|(path, content)| {
-                let (scope, key) = classify(&path)?;
-                Some(Template {
-                    scope,
-                    key: key.to_string(),
-                    content,
-                })
+                let (origin, name) = classify(path)?;
+                Some((origin, name, path, content))
             })
             .collect();
-        if templates.is_empty() {
+        if found.is_empty() {
             return Err(invalid("archive contains no templates"));
         }
-        templates.sort_by(|a, b| (a.scope, &a.key).cmp(&(b.scope, &b.key)));
+        found.sort_by_key(|(origin, name, ..)| (*origin, *name));
+
+        // A name that is taken gets its directory in front: `community/Racket`.
+        let mut taken = BTreeSet::new();
+        let mut templates: Vec<Template> = found
+            .into_iter()
+            .map(|(origin, name, path, content)| {
+                let name = if taken.insert(name.to_lowercase()) {
+                    name
+                } else {
+                    path.strip_suffix(SUFFIX).unwrap_or(path)
+                };
+                Template {
+                    name: name.to_string(),
+                    content: content.clone(),
+                    origin,
+                }
+            })
+            .collect();
+        templates.sort_by_cached_key(|t| (t.name.to_lowercase(), t.name.clone()));
         Ok(Self {
             templates,
             commit,
@@ -178,61 +173,47 @@ impl Store {
         })
     }
 
-    /// `[scope:]name`. Exact case beats case-insensitive, then root, global, community.
+    /// The template or built-in alias called `query`. The directory in a name may
+    /// be left out. Exact case beats case-insensitive.
     pub fn resolve(&self, query: &str) -> Option<Match<'_>> {
-        let (scope, name) = match query.split_once(':') {
-            Some((s, n)) => (Some(Scope::parse(s)?), n),
-            None => (None, query),
-        };
-        self.lookup(scope, name)
-            .or_else(|| self.lookup(scope, alias(name)?))
+        self.lookup(query).or_else(|| self.lookup(alias(query)?))
     }
 
     /// Like `resolve`, but the user's aliases come first and may shadow template
-    /// names. A scoped query (`root:python`) still reaches the template when the
-    /// alias names a different scope. Aliases do not chain.
+    /// names. Aliases do not chain.
     pub fn resolve_with(
         &self,
         query: &str,
         aliases: &BTreeMap<String, String>,
     ) -> Option<Match<'_>> {
-        let (scope, name) = match query.split_once(':') {
-            Some((s, n)) => (Some(s), n),
-            None => (None, query),
-        };
-        match (scope, aliases.get(&name.to_lowercase())) {
-            (None, Some(target)) => self.resolve(target),
-            (Some(s), Some(target)) if !target.contains(':') => {
-                self.resolve(&format!("{s}:{target}"))
-            }
-            _ => self.resolve(query),
-        }
+        self.resolve(aliases.get(&query.to_lowercase()).map_or(query, |t| t))
     }
 
-    fn lookup(&self, scope: Option<Scope>, name: &str) -> Option<Match<'_>> {
-        let lower = name.to_lowercase();
+    fn lookup(&self, query: &str) -> Option<Match<'_>> {
+        let lower = query.to_lowercase();
         let mut hits: Vec<&Template> = self
             .templates
             .iter()
-            .filter(|t| scope.is_none_or(|s| s == t.scope))
-            .filter(|t| t.key.to_lowercase() == lower || t.base().to_lowercase() == lower)
+            .filter(|t| t.name.to_lowercase() == lower || t.base().to_lowercase() == lower)
             .collect();
-        // Stable sort keeps the scope and key order inside each group.
-        hits.sort_by_key(|t| !(t.key == name || t.base() == name));
+        // Stable, so templates of the same rank stay sorted by name.
+        hits.sort_by_key(|t| (!(t.name == query || t.base() == query), t.origin));
         if hits.is_empty() {
             return None;
         }
         let template = hits.remove(0);
-        let others = if scope.is_none() { hits } else { Vec::new() };
-        Some(Match { template, others })
+        Some(Match {
+            template,
+            others: hits,
+        })
     }
 
-    /// Case-insensitive substring search over keys.
+    /// Templates whose name contains `query`, ignoring case.
     pub fn search(&self, query: &str) -> Vec<&Template> {
-        let needle = query.rsplit(':').next().unwrap_or(query).to_lowercase();
+        let needle = query.to_lowercase();
         self.templates
             .iter()
-            .filter(|t| t.key.to_lowercase().contains(&needle))
+            .filter(|t| t.name.to_lowercase().contains(&needle))
             .collect()
     }
 }

@@ -70,7 +70,7 @@
   <text class="title" x="60" y="182">dot<tspan class="title-accent">ignore</tspan></text>
 
   <!-- Bottom Row: Functional Description & Scope Index -->
-  <text class="sub" x="64" y="286">Standalone template fetcher &amp; combiner for .*ignore</text>
+  <text class="sub" x="64" y="286">Ignore files from ready-made templates</text>
 
   <g transform="translate(672, 272)">
     <rect x="0" y="0" width="8" height="8" fill="#7aa2f7" />

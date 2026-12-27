@@ -1,5 +1,10 @@
+pub mod ai;
 pub mod cli;
+pub mod completions;
 pub mod config;
 pub mod index;
+pub mod self_update;
 pub mod source;
+pub mod tools;
+mod ui;
 pub mod writer;

@@ -1,5 +1,6 @@
 //! Optional user configuration.
 
+use crate::ai;
 use crate::writer::write_atomic;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -23,17 +24,28 @@ offline = false
 # Template updates. Defaults:
 #   auto = true         refresh templates automatically; `ign update` works for ad-hoc updates
 #   max_age_days = 7    days between automatic refreshes
+#   check_self = true   check GitHub Releases for a newer ign
+#   self_auto = true    `ign update` also self-updates the binary
 [update]
 auto = true
 max_age_days = 7
+check_self = true
+self_auto = true
+
+# Default tools for `ign init ai`
+[ai]
+tools = [\"ai\", \"claude\", \"gemini\", \"codeium\", \"copilot\", \"cursor\"]
 
 # Add aliases for fetching templates, e.g. tf = \"Terraform\"
-# `ign list` shows available templates
+# `ign list --all` shows available templates
 [aliases]
 
 # Bundle sets of templates, e.g. desktop = [\"windows\", \"macos\", \"linux\"]
-# `ign desktop` will generate a .gitignore with all templates from the bundle.
+# `ign add desktop` will generate a .gitignore with all templates from the bundle.
+# Sample bundle for AI ignore files:
+# `ign add --file .aiignore ai`
 [bundles]
+ai = [\"ai:ai\", \"ai:claude\", \"ai:cursor\", \"ai:gemini\", \"ai:codeium\", \"ai:copilot\"]
 ";
 
 #[derive(Debug, Default, Deserialize)]
@@ -44,7 +56,10 @@ pub struct Config {
     pub offline: bool,
     #[serde(default)]
     pub update: Update,
-    /// Alias (lower case after loading) to `name` or `scope:name`.
+    /// Default AI tools for `ign init ai`, canonical lowercase.
+    #[serde(default)]
+    pub ai: Ai,
+    /// Alias (lower case after loading) to a template name, `ai:<tool>` or `tool:<name>`.
     #[serde(default)]
     pub aliases: BTreeMap<String, String>,
     /// Bundle name (lower case after loading) to template names or aliases.
@@ -60,6 +75,10 @@ pub struct Update {
     pub auto: bool,
     /// Days between automatic refreshes, at least 1.
     pub max_age_days: u32,
+    /// Check GitHub Releases for a newer `ign` binary.
+    pub check_self: bool,
+    /// `ign update` also self-updates the binary.
+    pub self_auto: bool,
 }
 
 impl Default for Update {
@@ -67,6 +86,24 @@ impl Default for Update {
         Self {
             auto: true,
             max_age_days: 7,
+            check_self: true,
+            self_auto: true,
+        }
+    }
+}
+
+/// Default tool selection for `ign init ai`.
+#[derive(Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Ai {
+    /// Canonical lowercase tool names from `ai::DEFAULT_TOOLS`.
+    pub tools: Vec<String>,
+}
+
+impl Default for Ai {
+    fn default() -> Self {
+        Self {
+            tools: ai::DEFAULT_TOOLS.iter().map(|s| (*s).into()).collect(),
         }
     }
 }
@@ -188,6 +225,17 @@ pub fn reset_path() -> Result<(), String> {
     }
 }
 
+/// The canonical form of a bare tool name; `ai:<tool>` IDs are not accepted.
+fn tool_name(value: &str) -> Result<&'static str, String> {
+    ai::parse_tool(value)
+        .filter(|_| !value.contains(':'))
+        .map(ai::AiTool::name)
+        .ok_or_else(|| {
+            let known = ai::DEFAULT_TOOLS.join(", ");
+            format!("unknown tool '{value}'; use {known}")
+        })
+}
+
 pub fn parse(text: &str) -> Result<Config, String> {
     let raw: Config = toml::from_str(text).map_err(|e| e.to_string())?;
     let mut aliases = BTreeMap::new();
@@ -239,9 +287,21 @@ pub fn parse(text: &str) -> Result<Config, String> {
             "update.max_age_days must be at least 1; use update.auto = false to disable".into(),
         );
     }
+    if raw.ai.tools.is_empty() {
+        return Err("ai.tools needs at least one tool".into());
+    }
+    let mut tools: Vec<String> = Vec::new();
+    for value in &raw.ai.tools {
+        let name = tool_name(value).map_err(|e| format!("ai.tools: {e}"))?;
+        if tools.iter().any(|t| t == name) {
+            return Err(format!("ai.tools: duplicate tool '{value}'"));
+        }
+        tools.push(name.into());
+    }
     Ok(Config {
         offline: raw.offline,
         update: raw.update,
+        ai: Ai { tools },
         aliases,
         bundles,
     })
@@ -269,23 +329,28 @@ pub enum Key {
     Offline,
     UpdateAuto,
     UpdateMaxAgeDays,
+    UpdateCheckSelf,
+    UpdateSelfAuto,
+    AiTools,
     Alias(String),
     Bundle(String),
 }
 
 impl Key {
-    /// `offline`, `update.auto`, `update.max_age_days`, `aliases.<name>` or
-    /// `bundles.<name>`. Names may contain dots.
+    /// A setting's dotted name. Alias and bundle names may contain dots.
     pub fn parse(key: &str) -> Result<Self, String> {
         match key.split_once('.') {
             None if key == "offline" => Ok(Self::Offline),
             Some(("update", "auto")) => Ok(Self::UpdateAuto),
             Some(("update", "max_age_days")) => Ok(Self::UpdateMaxAgeDays),
+            Some(("update", "check_self")) => Ok(Self::UpdateCheckSelf),
+            Some(("update", "self_auto")) => Ok(Self::UpdateSelfAuto),
+            Some(("ai", "tools")) => Ok(Self::AiTools),
             Some(("aliases", name)) if !name.is_empty() => Ok(Self::Alias(name.into())),
             Some(("bundles", name)) if !name.is_empty() => Ok(Self::Bundle(name.into())),
             _ => Err(format!(
                 "unknown key '{key}'; use offline, update.auto, update.max_age_days, \
-                 aliases.<name> or bundles.<name>"
+                 update.check_self, update.self_auto, ai.tools, aliases.<name> or bundles.<name>"
             )),
         }
     }
@@ -297,6 +362,9 @@ impl fmt::Display for Key {
             Self::Offline => f.write_str("offline"),
             Self::UpdateAuto => f.write_str("update.auto"),
             Self::UpdateMaxAgeDays => f.write_str("update.max_age_days"),
+            Self::UpdateCheckSelf => f.write_str("update.check_self"),
+            Self::UpdateSelfAuto => f.write_str("update.self_auto"),
+            Self::AiTools => f.write_str("ai.tools"),
             Self::Alias(name) => write!(f, "aliases.{name}"),
             Self::Bundle(name) => write!(f, "bundles.{name}"),
         }
@@ -332,6 +400,28 @@ pub fn set(text: &str, key: &Key, values: &[String]) -> Result<String, String> {
             let value = i64::from(days).into();
             put(table(&mut doc, "update")?, "max_age_days", value);
         }
+        Key::UpdateCheckSelf => {
+            let value = boolean()?.into();
+            put(table(&mut doc, "update")?, "check_self", value);
+        }
+        Key::UpdateSelfAuto => {
+            let value = boolean()?.into();
+            put(table(&mut doc, "update")?, "self_auto", value);
+        }
+        Key::AiTools => {
+            if values.is_empty() {
+                return Err(format!("{key} needs at least one tool"));
+            }
+            let mut tools = Vec::new();
+            for value in values {
+                let name = tool_name(value).map_err(|e| format!("{key}: {e}"))?;
+                if !tools.contains(&name) {
+                    tools.push(name);
+                }
+            }
+            let value = Value::Array(tools.into_iter().collect());
+            put(table(&mut doc, "ai")?, "tools", value);
+        }
         Key::Alias(name) => {
             let value = single()?.into();
             put(table(&mut doc, "aliases")?, name, value);
@@ -351,6 +441,9 @@ pub fn unset(text: &str, key: &Key) -> Result<Option<String>, String> {
         Key::Offline => doc.remove("offline").is_some(),
         Key::UpdateAuto => remove(table(&mut doc, "update")?, "auto"),
         Key::UpdateMaxAgeDays => remove(table(&mut doc, "update")?, "max_age_days"),
+        Key::UpdateCheckSelf => remove(table(&mut doc, "update")?, "check_self"),
+        Key::UpdateSelfAuto => remove(table(&mut doc, "update")?, "self_auto"),
+        Key::AiTools => remove(table(&mut doc, "ai")?, "tools"),
         Key::Alias(name) => remove(table(&mut doc, "aliases")?, name),
         Key::Bundle(name) => remove(table(&mut doc, "bundles")?, name),
     };

@@ -112,7 +112,7 @@ jobs:
           ign="target/$TARGET/release/ign"
           "$ign" --version
           # Not grep -q: closing the pipe early is an error on Windows.
-          "$ign" --offline -p python | grep __pycache__/ >/dev/null
+          "$ign" --offline add -p python | grep __pycache__/ >/dev/null
       - name: Package
         shell: bash
         run: |

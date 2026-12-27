@@ -92,11 +92,10 @@ pub fn row(mark: Option<Mark>, label: &str, value: impl Display) -> io::Result<(
 
 /// Rows under a heading, with aligned columns.
 pub fn table(heading: [&str; 3], rows: &[[String; 3]]) -> io::Result<()> {
-    let width = |i: usize| {
-        let cells = rows.iter().map(|row| row[i].chars().count());
-        cells.fold(heading[i].len(), usize::max)
-    };
-    let (a, b) = (width(0), width(1));
+    let (a, b) = (
+        column_width(heading, rows, 0),
+        column_width(heading, rows, 1),
+    );
     let mut out = anstream::stdout().lock();
     let [x, y, z] = heading;
     writeln!(out, "{BOLD}{x:a$}  {y:b$}  {z}{BOLD:#}")?;
@@ -104,6 +103,12 @@ pub fn table(heading: [&str; 3], rows: &[[String; 3]]) -> io::Result<()> {
         writeln!(out, "{x:a$}  {y:b$}  {z}")?;
     }
     Ok(())
+}
+
+/// Width of the widest cell in a table column, in characters as `format!` pads.
+fn column_width(heading: [&str; 3], rows: &[[String; 3]], column: usize) -> usize {
+    let cells = rows.iter().map(|row| row[column].chars().count());
+    cells.fold(heading[column].chars().count(), usize::max)
 }
 
 /// Names one per line, or in columns like `ls` on a terminal.
@@ -137,7 +142,7 @@ fn columns(names: &[String], width: usize) -> Vec<String> {
 /// IDs and the files they are for. Only the IDs when not on a terminal.
 pub fn ids_and_files(rows: &[(String, &str)]) -> io::Result<()> {
     let mut out = anstream::stdout().lock();
-    let width = rows.iter().map(|(id, _)| id.len()).max().unwrap_or(0);
+    let width = id_width(rows);
     for (id, file) in rows {
         if io::stdout().is_terminal() {
             writeln!(out, "{id:width$}  {DIM}{file}{DIM:#}")?;
@@ -146,6 +151,14 @@ pub fn ids_and_files(rows: &[(String, &str)]) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Width of the longest ID, in characters as `format!` pads.
+fn id_width(rows: &[(String, &str)]) -> usize {
+    rows.iter()
+        .map(|(id, _)| id.chars().count())
+        .max()
+        .unwrap_or(0)
 }
 
 /// Print a unified diff.
@@ -200,6 +213,24 @@ mod tests {
         assert_eq!(columns(&names, 13), ["a    ccc  e", "bb   d"]);
         assert_eq!(columns(&names, 1), names);
         assert!(columns(&[], 80).is_empty());
+    }
+
+    #[test]
+    fn table_columns_are_as_wide_as_their_widest_cell_in_characters() {
+        let heading = ["Größe", "名前", ""];
+        let rows = [["a", "éé", ""].map(String::from)];
+        assert_eq!(column_width(heading, &rows, 0), 5);
+        assert_eq!(column_width(heading, &rows, 1), 2);
+        let rows = [["longer", "ééé", ""].map(String::from)];
+        assert_eq!(column_width(heading, &rows, 0), 6);
+        assert_eq!(column_width(heading, &rows, 1), 3);
+    }
+
+    #[test]
+    fn id_column_is_as_wide_as_the_longest_id_in_characters() {
+        let rows = [("größe".to_string(), "a"), ("abc".to_string(), "b")];
+        assert_eq!(id_width(&rows), 5);
+        assert_eq!(id_width(&[]), 0);
     }
 
     #[test]

@@ -11,6 +11,13 @@ on:
   pull_request_target:
     types:
       - opened
+      # - reopened
+  # issues:
+  #   types:
+  #     - opened
+  # issue_comment:
+  #   types:
+  #     - created
 
 permissions:
   contents: read
@@ -32,6 +39,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           mode: "silent"
           trusted-author-associations: "owner, member"
+          honeypot: true
 
       - name: Handle flagged PR
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0

@@ -69,7 +69,8 @@ fn join(from: &str, target: &str) -> Option<String> {
 /// The origin and name of the template at `path`.
 fn classify(path: &str) -> Option<(Origin, &str)> {
     let stem = path.strip_suffix(SUFFIX)?;
-    if stem.is_empty() {
+    // A plain `.gitignore`, in any directory, has no name to go by.
+    if stem.is_empty() || stem.ends_with('/') {
         return None;
     }
     if let Some(rest) = stem.strip_prefix("community/") {
@@ -231,4 +232,31 @@ fn alias(name: &str) -> Option<&'static str> {
     builtin_aliases()
         .find(|(a, _)| *a == lower)
         .map(|(_, target)| target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_named_only_gitignore_are_not_templates() {
+        for path in [
+            ".gitignore",
+            "community/.gitignore",
+            "community/Python/.gitignore",
+            "Global/.gitignore",
+        ] {
+            assert_eq!(classify(path), None, "{path}");
+        }
+        for (path, expected) in [
+            ("Rust.gitignore", (Origin::Main, "Rust")),
+            ("Global/macOS.gitignore", (Origin::Global, "macOS")),
+            (
+                "community/Python/JupyterNotebooks.gitignore",
+                (Origin::Community, "Python/JupyterNotebooks"),
+            ),
+        ] {
+            assert_eq!(classify(path), Some(expected), "{path}");
+        }
+    }
 }

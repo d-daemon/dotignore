@@ -884,6 +884,27 @@ fn package_managers_keep_their_installations() {
         let exe = format!("{dir}/{tool}");
         assert!(hint(&exe, vars).contains("mise upgrade"), "{exe}");
     }
+    let scoop = "scoop update dotignore";
+    for exe in [
+        "/me/scoop/apps/dotignore/current/ign.exe",
+        "/x/scoop/apps/dotignore/0.3.0/ign.exe",
+    ] {
+        assert!(hint(exe, &[]).contains(scoop), "{exe}");
+    }
+    let winget = "winget upgrade d-daemon.dotignore";
+    for exe in [
+        "/me/AppData/Local/Microsoft/WinGet/Packages/d-daemon.dotignore_x/ign.exe",
+        "/me/AppData/Local/Microsoft/WinGet/Links/ign.exe",
+    ] {
+        assert!(hint(exe, &[]).contains(winget), "{exe}");
+    }
+    if cfg!(target_os = "linux") {
+        for exe in ["/usr/bin/ign", "/bin/ign"] {
+            assert!(hint(exe, &[]).contains("system package"), "{exe}");
+        }
+        let local = hint("/usr/local/bin/ign", &[]);
+        assert!(local.contains("--bin-dir"), "{local}");
+    }
     if cfg!(unix) {
         // On Intel Macs this is Homebrew's prefix, but not only Homebrew's.
         let text = hint("/usr/local/bin/ign", &[("HOMEBREW_PREFIX", "/usr/local")]);
@@ -898,8 +919,18 @@ fn package_managers_keep_their_installations() {
     }
 }
 
+/// Wherever it is: Python installers have no layout in common.
+#[cfg(feature = "pypi")]
+#[test]
+fn a_pypi_build_leaves_upgrades_to_python() {
+    for exe in ["/me/.local/bin/ign", "/x/venv/bin/ign"] {
+        let hint = self_update::managed(Path::new(exe)).unwrap();
+        assert!(hint.contains("uv tool upgrade dotignore-cli"), "{hint}");
+    }
+}
+
 /// Replacing a binary, with shell scripts standing in for `ign`.
-#[cfg(unix)]
+#[cfg(all(unix, not(feature = "pypi")))]
 mod replacing {
     use super::*;
     use self_update::download_and_replace;

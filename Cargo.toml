@@ -11,11 +11,15 @@ documentation = "https://d-daemon.github.io/dotignore/"
 readme = "README.md"
 keywords = ["gitignore", "git", "cli", "templates"]
 categories = ["command-line-utilities", "development-tools"]
-exclude = ["/.github", "/.gitattributes", "/.gitignore", "/docs", "/install.sh", "/scripts", "/about.*"]
+exclude = ["/.github", "/.gitattributes", "/.gitignore", "/docs", "/install.sh", "/scripts", "/about.*", "/packaging", "/pyproject.toml"]
 
 [[bin]]
 name = "ign"
 path = "src/main.rs"
+
+[features]
+# For the PyPI package only: leaves upgrades to pip, pipx or uv.
+pypi = []
 
 [dependencies]
 anstream = "1.0.1"

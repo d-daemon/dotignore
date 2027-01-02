@@ -85,6 +85,7 @@ jobs:
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     env:
       TARGET: ${{ matrix.target }}
@@ -135,8 +136,99 @@ jobs:
             dist/*.zip
           if-no-files-found: error
 
-  release:
+  linux-packages:
     needs: [check, build]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*-linux-musl
+          path: archives
+          merge-multiple: true
+      - name: Install nFPM
+        env:
+          NFPM_VERSION: 2.49.2
+          SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
+        run: |
+          archive="$RUNNER_TEMP/nfpm.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check
+          mkdir "$RUNNER_TEMP/bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/bin" nfpm
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - run: ./scripts/linux-packages.sh "$VERSION" archives dist
+      - run: ./scripts/test-linux-packages.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-linux-packages
+          path: dist/*
+          if-no-files-found: error
+
+  wheels:
+    needs: [check, ci, notices]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          # One static binary for both glibc and musl.
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, args: --compatibility manylinux2014 musllinux_1_1 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, args: --compatibility manylinux2014 musllinux_1_1 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install musl tools
+        if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          maturin-version: v1.17.3
+          target: ${{ matrix.target }}
+          container: "off"
+          args: --release --out dist ${{ matrix.args }}
+      - run: ./scripts/test-wheel.sh dist
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheels-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  sdist:
+    needs: [check, ci]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          maturin-version: v1.17.3
+          command: sdist
+          args: --out dist
+      - run: ./scripts/test-wheel.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheels-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  # Everything is built and tested before anything is public.
+  release:
+    needs: [check, build, linux-packages, wheels, sdist]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -156,6 +248,8 @@ jobs:
           subject-path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.deb
+            dist/*.rpm
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -207,3 +301,107 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/publish.yml
+
+  # Here rather than in publish.yml: PyPI does not accept reusable workflows as
+  # Trusted Publishers.
+  pypi:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    environment:
+      name: pypi
+      url: https://pypi.org/project/dotignore-cli/
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wheels-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          # Lets a partly finished upload be run again.
+          skip-existing: true
+
+  # The jobs below need accounts of their own, so each waits for a repository
+  # variable. See docs/src/contributing.md.
+  scoop:
+    needs: [check, release]
+    if: needs.check.outputs.prerelease == 'false' && vars.PUBLISH_SCOOP == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/scoop-bucket
+          token: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          path: bucket
+      - name: Update the manifest
+        run: |
+          mkdir -p bucket/bucket
+          ./scripts/scoop-manifest.sh "$VERSION" SHA256SUMS >bucket/bucket/dotignore.json
+          cd bucket
+          git add bucket/dotignore.json
+          if git diff --cached --quiet; then
+            echo "Manifest is already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "dotignore $VERSION"
+          git push
+
+  winget:
+    needs: [check, release]
+    if: needs.check.outputs.prerelease == 'false' && vars.PUBLISH_WINGET == 'true'
+    runs-on: windows-latest
+    environment: winget
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Is this version already submitted?
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A pull request that was closed without merging may be sent again.
+          count=0
+          for state in is:open is:merged; do
+            found=$(gh api --method GET search/issues --jq .total_count \
+              -f q="repo:microsoft/winget-pkgs is:pr $state in:title \"d-daemon.dotignore $VERSION\"")
+            count=$((count + found))
+          done
+          if ((count > 0)); then
+            echo "::notice::$VERSION is already submitted to WinGet"
+            echo "submitted=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "submitted=false" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Write the manifests
+        if: steps.existing.outputs.submitted == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS
+          ./scripts/winget-manifests.sh "$VERSION" SHA256SUMS manifests
+          winget validate --manifest manifests --disable-interactivity
+      - name: Submit
+        if: steps.existing.outputs.submitted == 'false'
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          WINGETCREATE_VERSION: 1.28.1.0
+          SHA256: 63d980ba79e97042395bd6eb5992c2db9e01e9e7a8a22958a95c288f27310413
+        run: |
+          curl -fsSL --retry 3 -o wingetcreate.exe "https://github.com/microsoft/winget-create/releases/download/v$WINGETCREATE_VERSION/wingetcreate.exe"
+          echo "$SHA256  wingetcreate.exe" | sha256sum --check
+          ./wingetcreate.exe submit --no-open --prtitle "d-daemon.dotignore $VERSION" manifests

@@ -23,12 +23,13 @@ pub const API_URL: &str = "https://api.github.com/repos/d-daemon/dotignore/relea
 pub const DOWNLOAD_BASE: &str = "https://github.com/d-daemon/dotignore/releases/download";
 
 /// The targets built by .github/workflows/release.yml.
-pub const TARGETS: [&str; 5] = [
+pub const TARGETS: [&str; 6] = [
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
     "x86_64-unknown-linux-musl",
     "aarch64-unknown-linux-musl",
     "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
 ];
 
 const MAX_TEXT: u64 = 1024 * 1024;
@@ -40,6 +41,9 @@ const MAX_STAMP: u64 = 4096;
 const UNSUPPORTED: &str = "self-update is not supported on this target";
 const REINSTALL: &str =
     "reinstall to a user-writable path, e.g. install.sh --bin-dir \"$HOME/.local/bin\"";
+
+const PYPI_HINT: &str = "ign was installed from PyPI; run `uv tool upgrade dotignore-cli`, \
+     `pipx upgrade dotignore-cli` or `pip install --upgrade dotignore-cli`";
 
 /// Everything the updater takes from its surroundings, so tests can replace it.
 pub struct UpdateEnv {
@@ -85,6 +89,8 @@ pub fn current_target() -> Option<&'static str> {
         Some("aarch64-unknown-linux-musl")
     } else if cfg!(all(windows, target_env = "msvc", target_arch = "x86_64")) {
         Some("x86_64-pc-windows-msvc")
+    } else if cfg!(all(windows, target_env = "msvc", target_arch = "aarch64")) {
+        Some("aarch64-pc-windows-msvc")
     } else {
         None
     }
@@ -619,6 +625,26 @@ pub fn package_manager_hint(
     {
         return Some("ign was installed by mise; run `mise upgrade`".into());
     }
+    if inside("apps", "dotignore") {
+        return Some("ign was installed by Scoop; run `scoop update dotignore`".into());
+    }
+    // WinGet runs a portable program through a link, from a directory of its own.
+    if inside("WinGet", "Packages") || inside("WinGet", "Links") {
+        return Some("ign was installed by WinGet; run `winget upgrade d-daemon.dotignore`".into());
+    }
+    // The .deb and .rpm packages. `/bin` is a link to `/usr/bin` on most systems.
+    if cfg!(target_os = "linux")
+        && paths
+            .iter()
+            .any(|path| path == Path::new("/usr/bin/ign") || path == Path::new("/bin/ign"))
+    {
+        return Some(
+            "ign was installed by a system package; upgrade it with your package manager, \
+             or install the newer .deb or .rpm from \
+             https://github.com/d-daemon/dotignore/releases/latest"
+                .into(),
+        );
+    }
     let system: &[Option<PathBuf>] = if cfg!(windows) {
         &[
             var("ProgramFiles"),
@@ -633,6 +659,10 @@ pub fn package_manager_hint(
 
 /// The `package_manager_hint` for the installation at `exe`.
 pub fn managed(exe: &Path) -> Option<String> {
+    // Set in pyproject.toml. Python installers use too many layouts to go by the path.
+    if cfg!(feature = "pypi") {
+        return Some(PYPI_HINT.into());
+    }
     let mut paths = vec![exe.to_path_buf()];
     paths.extend(writer::real_path(exe).ok());
     paths.extend(fs::canonicalize(exe).ok());

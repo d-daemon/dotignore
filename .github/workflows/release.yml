@@ -394,7 +394,8 @@ jobs:
         run: |
           gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS
           ./scripts/winget-manifests.sh "$VERSION" SHA256SUMS manifests
-          winget validate --manifest manifests --disable-interactivity
+          # WinGet before 1.30.320 warns about the header of schema 1.28.0.
+          winget validate --manifest manifests --disable-interactivity --ignore-warnings
       - name: Submit
         if: steps.existing.outputs.submitted == 'false'
         env:

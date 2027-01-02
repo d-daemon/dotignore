@@ -8,7 +8,7 @@ sums=${2:?usage: winget-manifests.sh VERSION SHA256SUMS OUTDIR}
 out=${3:?usage: winget-manifests.sh VERSION SHA256SUMS OUTDIR}
 repo=https://github.com/d-daemon/dotignore
 id=d-daemon.dotignore
-schema=1.10.0
+schema=1.28.0
 checksum=$(dirname "$0")/checksum.sh
 
 # The installer entry for one architecture.

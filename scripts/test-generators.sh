@@ -19,9 +19,11 @@ done >"$sums"
 
 ./homebrew-formula.sh "$version" "$sums" >"$out/dotignore.rb"
 ./scoop-manifest.sh "$version" "$sums" >"$out/dotignore.json"
+./aur-pkgbuild.sh "$version" "$sums" >"$out/PKGBUILD"
 ./winget-manifests.sh "$version" "$sums" "$out/winget"
 
 jq --exit-status '.architecture | has("64bit") and has("arm64")' "$out/dotignore.json" >/dev/null
+bash -n "$out/PKGBUILD"
 
 # usage: refuses COMMAND...
 refuses() {
@@ -35,6 +37,7 @@ cat "$sums" "$sums" >"$tmp/twice"
 for bad in "$tmp/empty" "$tmp/twice"; do
     refuses ./homebrew-formula.sh "$version" "$bad"
     refuses ./scoop-manifest.sh "$version" "$bad"
+    refuses ./aur-pkgbuild.sh "$version" "$bad"
     refuses ./winget-manifests.sh "$version" "$bad" "$tmp/bad"
 done
 echo "all generators passed"

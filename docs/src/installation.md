@@ -67,6 +67,9 @@ New versions can take a few days to reach WinGet, where each one is reviewed.
 
 ## Linux packages
 
+On Arch Linux, install [`dotignore-bin`](https://aur.archlinux.org/packages/dotignore-bin) from the AUR with
+your usual helper, such as `paru -S dotignore-bin`.
+
 For Debian, Ubuntu, Fedora, and others, download the `.deb` or `.rpm` from the
 [latest release](https://github.com/d-daemon/dotignore/releases/latest):
 

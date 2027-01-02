@@ -49,6 +49,7 @@ them work does it create the GitHub release and publish to:
 | PyPI, as `dotignore-cli` | `pypi` | yes |
 | Homebrew tap | `homebrew` | no |
 | Scoop bucket | `scoop` | no |
+| AUR, as `dotignore-bin` | `aur` | no |
 | WinGet, as `d-daemon.dotignore` | `winget` | no |
 
 A version such as `v0.2.0-rc.1` becomes a pre-release. The version is set in `Cargo.toml` only.
@@ -102,6 +103,13 @@ A pending publisher does not reserve the name, so release soon after. No token i
 2. Create a classic token with the `public_repo` scope and save it as the secret `WINGET_TOKEN` in that environment,
    not in the repository: it can write to all your public repositories. Fine-grained tokens do not work here.
 3. On the first pull request, sign Microsoft's contributor agreement when its bot asks.
+
+**AUR** (`PUBLISH_AUR`)
+
+1. Create an account on [aur.archlinux.org](https://aur.archlinux.org) and add an SSH key made for this only.
+2. Create the environment `aur`, limit it to tags matching `v*`, and save the private key there as the secret
+   `AUR_SSH_PRIVATE_KEY`.
+3. Set the variables `AUR_USERNAME` and `AUR_EMAIL`. Both are public in the package's history.
 
 Renew the tokens before they expire.
 

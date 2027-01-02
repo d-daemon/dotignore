@@ -357,6 +357,31 @@ jobs:
           git commit -m "dotignore $VERSION"
           git push
 
+  aur:
+    needs: [check, release]
+    if: needs.check.outputs.prerelease == 'false' && vars.PUBLISH_AUR == 'true'
+    runs-on: ubuntu-latest
+    environment: aur
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the PKGBUILD
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS
+          ./scripts/aur-pkgbuild.sh "$VERSION" SHA256SUMS >PKGBUILD
+      - uses: KSXGitHub/github-actions-deploy-aur@084b0d9b15415bf9cdb65d44dad1efe37a354050 # v4.2.0
+        with:
+          pkgname: dotignore-bin
+          pkgbuild: PKGBUILD
+          test: true
+          commit_username: ${{ vars.AUR_USERNAME }}
+          commit_email: ${{ vars.AUR_EMAIL }}
+          commit_message: dotignore ${{ needs.check.outputs.version }}
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+
   winget:
     needs: [check, release]
     if: needs.check.outputs.prerelease == 'false' && vars.PUBLISH_WINGET == 'true'

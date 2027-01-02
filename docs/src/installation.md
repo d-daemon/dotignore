@@ -37,6 +37,47 @@ curl -fsSL https://raw.githubusercontent.com/d-daemon/dotignore/main/install.sh 
 The script installs only the binary. For tab completion, see [Shell setup](shells.md). To uninstall,
 delete `ign`.
 
+## Python (uv, pipx, pip)
+
+```sh
+uv tool install dotignore-cli    # or: pipx install dotignore-cli
+```
+
+The package is `dotignore-cli`; the command is still `ign`. `dotignore` on PyPI is a different project.
+`pip install dotignore-cli` also works, inside a virtual environment. To try it without installing, run
+`uvx --from dotignore-cli ign`.
+
+There are wheels for the [systems below](#prebuilt-binaries). Elsewhere, installing builds from source and needs
+the same tools as [Cargo](#cargo).
+
+## Windows
+
+```powershell
+winget install d-daemon.dotignore
+```
+
+Or with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add d-daemon https://github.com/d-daemon/scoop-bucket
+scoop install d-daemon/dotignore
+```
+
+New versions can take a few days to reach WinGet, where each one is reviewed.
+
+## Linux packages
+
+For Debian, Ubuntu, Fedora, and others, download the `.deb` or `.rpm` from the
+[latest release](https://github.com/d-daemon/dotignore/releases/latest):
+
+```sh
+sudo apt install ./dotignore-v*-linux-x86_64.deb    # Debian, Ubuntu
+sudo dnf install ./dotignore-v*-linux-x86_64.rpm    # Fedora
+```
+
+Use `aarch64` in place of `x86_64` on arm64. These include shell completions and man pages. They come from no
+package repository, so `apt upgrade` and `dnf upgrade` do not update them: install the newer file instead.
+
 ## Cargo
 
 ```sh
@@ -59,6 +100,7 @@ your `PATH`.
 | Linux, x86_64 | `x86_64-unknown-linux-musl.tar.gz` |
 | Linux, arm64 | `aarch64-unknown-linux-musl.tar.gz` |
 | Windows, x86_64 | `x86_64-pc-windows-msvc.zip` |
+| Windows, arm64 | `aarch64-pc-windows-msvc.zip` |
 
 ### Check a download
 

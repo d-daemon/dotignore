@@ -34,6 +34,12 @@ brew install d-daemon/tap/dotignore
 # Install script (macOS, Linux)
 curl -fsSL https://raw.githubusercontent.com/d-daemon/dotignore/main/install.sh | sh
 
+# Python
+uv tool install dotignore-cli
+
+# Windows
+winget install d-daemon.dotignore
+
 # Cargo
 cargo install dotignore --locked
 
@@ -41,7 +47,7 @@ cargo install dotignore --locked
 mise use -g github:d-daemon/dotignore
 ```
 
-For Windows and manual downloads, see
+For Scoop, Linux packages, and manual downloads, see
 [Installation](https://d-daemon.github.io/dotignore/installation.html).
 
 ## Example Usage

@@ -1,0 +1,33 @@
+# Packages the ign binary for PyPI. The version comes from Cargo.toml.
+[build-system]
+requires = ["maturin>=1.17,<2"]
+build-backend = "maturin"
+
+[project]
+# "dotignore" on PyPI is an unrelated project.
+name = "dotignore-cli"
+dynamic = ["version"]
+description = "Create and manage .gitignore and other ignore files from ready-made templates"
+readme = "README.md"
+requires-python = ">=3.8"
+license = "MIT OR Apache-2.0"
+# release.yml generates THIRD-PARTY-LICENSES; other builds go without it.
+license-files = ["LICENSE-*", "THIRD-PARTY-LICENSES*"]
+keywords = ["gitignore", "git", "cli", "templates"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Rust",
+    "Topic :: Software Development :: Version Control :: Git",
+]
+
+[project.urls]
+Documentation = "https://d-daemon.github.io/dotignore/"
+Repository = "https://github.com/d-daemon/dotignore"
+Releases = "https://github.com/d-daemon/dotignore/releases"
+
+[tool.maturin]
+bindings = "bin"
+features = ["pypi"]
+locked = true
+strip = true

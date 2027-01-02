@@ -81,6 +81,7 @@ detect_target() {
         MINGW* | MSYS*)
             case $arch in
                 x86_64) target=x86_64-pc-windows-msvc ;;
+                aarch64 | arm64) target=aarch64-pc-windows-msvc ;;
                 *) unsupported "Windows $arch" ;;
             esac
             ext=zip

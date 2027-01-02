@@ -1,0 +1,21 @@
+# The .deb and .rpm packages. scripts/linux-packages.sh sets the variables and
+# fills PACKAGE_ROOT, laid out as the packages install it.
+name: dotignore
+arch: ${PACKAGE_ARCH}
+platform: linux
+version: ${PACKAGE_VERSION}
+section: utils
+maintainer: d-daemon <d-daemon@users.noreply.github.com>
+description: Create and manage .gitignore and other ignore files from ready-made templates
+homepage: https://d-daemon.github.io/dotignore/
+license: MIT OR Apache-2.0
+overrides:
+  deb:
+    # Also installs /usr/bin/ign.
+    conflicts:
+      - ignition-tools
+contents:
+  - src: ${PACKAGE_ROOT}
+    dst: /
+    type: tree
+    expand: true

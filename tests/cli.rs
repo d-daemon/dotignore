@@ -760,7 +760,7 @@ fn status_checks_releases_only_when_allowed() {
 }
 
 /// Suggesting `ign update` would be wrong where it declines to do anything.
-#[cfg(unix)]
+#[cfg(all(unix, not(feature = "pypi")))]
 #[test]
 fn status_names_the_package_manager_that_has_the_update() {
     if dotignore::self_update::current_target().is_none() {

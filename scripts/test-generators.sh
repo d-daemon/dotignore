@@ -10,11 +10,11 @@ out=${1:-$tmp/out}
 mkdir -p "$out"
 version=1.2.3
 sums=$tmp/SHA256SUMS
-hash=$(printf 'a%.0s' {1..64})
+n=0
 
 for file in {aarch64,x86_64}-apple-darwin.tar.gz {aarch64,x86_64}-unknown-linux-musl.tar.gz \
     {aarch64,x86_64}-pc-windows-msvc.zip; do
-    echo "$hash  dotignore-v$version-$file"
+    printf '%064d  %s\n' "$((++n))" "dotignore-v$version-$file"
 done >"$sums"
 
 ./homebrew-formula.sh "$version" "$sums" >"$out/dotignore.rb"

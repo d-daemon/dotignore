@@ -632,7 +632,7 @@ pub fn package_manager_hint(
     if inside("WinGet", "Packages") || inside("WinGet", "Links") {
         return Some("ign was installed by WinGet; run `winget upgrade d-daemon.dotignore`".into());
     }
-    // The .deb, .rpm and AUR packages. `/bin` is a link to `/usr/bin` on most systems.
+    // The .deb and .rpm packages. `/bin` is a link to `/usr/bin` on most systems.
     if cfg!(target_os = "linux")
         && paths
             .iter()

@@ -75,8 +75,8 @@ that, download the archive yourself and run `gh attestation verify <archive> --r
 ### When it leaves the binary alone
 
 `ign` does not replace itself, and says what to do instead, when it was installed by Homebrew, Cargo, mise,
-Scoop, WinGet, a Python installer or a Linux package, or is in a system directory or one you can't write to. Upgrade it with the package manager, or reinstall with
-`install.sh --bin-dir <dir>`. Templates are still updated, and `ign status` names the right command when there is a
+Scoop, WinGet, a Python installer, or a Linux package, or is in a system directory or one you can't write to.
+Upgrade it with the package manager, or reinstall with `install.sh --bin-dir <dir>`. Templates are still updated, and `ign status` names the right command when there is a
 new version.
 
 ### Rate limits

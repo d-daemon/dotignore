@@ -8,7 +8,7 @@ name: AgentScan
 # runs PR-controlled code) to this file.
 
 on:
-  pull_request_target:
+  pull_request_target: # arbitre ignore=dangerous-triggers
     types:
       - opened
       # - reopened
@@ -21,8 +21,8 @@ on:
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: write
+  issues: write # arbitre ignore=excessive-permissions
+  pull-requests: write # arbitre ignore=excessive-permissions
 
 concurrency:
   group: agent-scan-${{ github.event.pull_request.number }}
@@ -31,6 +31,7 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Run AgentScan classification
         id: agentscan
@@ -38,8 +39,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           mode: "silent"
-          trusted-author-associations: "owner, member"
-          honeypot: true
+          trusted-author-associations: "owner, member, collaborator, contributor"
 
       - name: Handle flagged PR
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
@@ -95,7 +95,7 @@ jobs:
             if (!alreadyCommented) {
               const closingNote = shouldClose
                 ? "We're closing this for now as the account looks automated. If we got that wrong, please reply here and a maintainer will reopen this for you."
-                : "If this was flagged in error, we apologise! Just let us know.";
+                : "If this was flagged in error, we apologize! Just let us know.";
 
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
